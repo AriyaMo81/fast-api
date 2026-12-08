@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+import random
 
 app = FastAPI()
 
@@ -28,3 +29,10 @@ def get_one_user(name_id: int):
         if user["id"] == name_id:
             return user
     return {"detail": "user not found"}
+
+
+@app.post("/names")
+def create_user(name: str):
+    name_obj = {"id": random.randint(6, 100), "name": name}
+    users.append(name_obj)
+    return name_obj
