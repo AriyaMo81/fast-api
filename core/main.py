@@ -36,3 +36,12 @@ def create_user(name: str):
     name_obj = {"id": random.randint(6, 100), "name": name}
     users.append(name_obj)
     return name_obj
+
+
+@app.put("/names/{name_id}")
+def update_user(name_id: int, name: str):
+    for user in users:
+        if user["id"] == name_id:
+            user["name"] = name
+            return name
+    return {"detail": "user not found"}
