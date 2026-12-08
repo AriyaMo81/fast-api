@@ -19,7 +19,7 @@ def root():
 
 
 @app.get("/names")
-def get_names():
+def get_users():
     return users
 
 
@@ -44,4 +44,14 @@ def update_user(name_id: int, name: str):
         if user["id"] == name_id:
             user["name"] = name
             return name
+    return {"detail": "user not found"}
+
+
+@app.delete("/names/{name_id}")
+def delete_user(name_id: int):
+    for user in users:
+        if user["id"] == name_id:
+            users.remove(user)
+            return {"detail": "user deleted"}
+
     return {"detail": "user not found"}
