@@ -61,7 +61,7 @@ def get_one_user(
 
 @app.post("/names", status_code=status.HTTP_201_CREATED)
 def create_user(name: str = Body(embed=True)):
-    name_obj = {"id": random.randint(6, 100), "name": name, "age": age}
+    name_obj = {"id": random.randint(6, 100), "name": name}
 
     users.append(name_obj)
 
