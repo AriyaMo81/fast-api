@@ -1,5 +1,5 @@
 from typing import Annotated
-from fastapi import FastAPI, Query, status, HTTPException, Path, Form
+from fastapi import FastAPI, Query, status, HTTPException, Path, Form, Body
 import random
 from fastapi.responses import JSONResponse
 
@@ -46,23 +46,25 @@ def get_users_by_search(
     return users
 
 
-@app.get(
-    "/names/{name_id}",
-    Path(title="get user by id", description="find user by id", alias="obj_id"),
-)
-def get_one_user(name_id: int):
+@app.get("/names/{name_id}")
+def get_one_user(
+    name_id: int = Path(title="get user by id", description="find user by id")
+):
     for user in users:
         if user["id"] == name_id:
             return user
+
     raise HTTPException(
         status_code=status.HTTP_404_NOT_FOUND, detail="object not found"
     )
 
 
 @app.post("/names", status_code=status.HTTP_201_CREATED)
-def create_user(name: str = Form()):
-    name_obj = {"id": random.randint(6, 100), "name": name}
+def create_user(name: str = Body(embed=True)):
+    name_obj = {"id": random.randint(6, 100), "name": name, "age": age}
+
     users.append(name_obj)
+
     return name_obj
 
 
