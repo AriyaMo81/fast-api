@@ -1,5 +1,5 @@
 from typing import Annotated
-from fastapi import FastAPI, Query, status, HTTPException
+from fastapi import FastAPI, Query, status, HTTPException, Path
 import random
 from fastapi.responses import JSONResponse
 
@@ -29,7 +29,7 @@ def get_users():
 
 
 @app.get("/names/search")
-def get_users(
+def get_users_by_search(
     q: Annotated[
         str | None,
         Query(
@@ -46,7 +46,10 @@ def get_users(
     return users
 
 
-@app.get("/names/{name_id}")
+@app.get(
+    "/names/{name_id}",
+    Path(title="get user by id", description="find user by id", alias="obj_id"),
+)
 def get_one_user(name_id: int):
     for user in users:
         if user["id"] == name_id:
