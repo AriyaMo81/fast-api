@@ -104,18 +104,83 @@ def delete_user(name_id: int):
     )
 
 
-@app.post("/upload")
-async def upload_file(file: bytes = File()):
-    # print(file)
-    return {"file_size": len(file)}
+@app.post("/upload", status_code=status.HTTP_201_CREATED)
+async def upload_file_bytes(file: bytes = File(...)):
+
+    if not file:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="File is empty"
+        )
+
+    if len(file) > 5 * 1024 * 1024:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="File is too large",
+        )
+
+    return {"detail": "File uploaded successfully", "file_size": len(file)}
 
 
-@app.post("/upload/file")
-async def upload_file(file: UploadFile):
-    content = await file.read()
-    print(file.__dict__)
-    return {
-        "filename": file.filename,
-        "content_type": file.content_type,
-        "file_size": len(content),
-    }
+@app.post("/upload/file", status_code=status.HTTP_201_CREATED)
+async def upload_single_file(file: UploadFile = File(...)):
+
+    try:
+        content = await file.read(5 * 1024 * 1024 + 1)
+
+        if not content:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="File is empty"
+            )
+
+        if len(content) > 5 * 1024 * 1024:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="File is too large",
+            )
+
+        return {
+            "detail": "File uploaded successfully",
+            "filename": file.filename,
+            "content_type": file.content_type,
+            "file_size": len(content),
+        }
+
+    finally:
+        await file.close()
+
+
+@app.post("/upload-multiple", status_code=status.HTTP_201_CREATED)
+async def upload_multiple_files(files: list[UploadFile] = File(...)):
+
+    result = []
+
+    try:
+        for file in files:
+
+            content = await file.read(5 * 1024 * 1024 + 1)
+
+            if not content:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"{file.filename} is empty",
+                )
+
+            if len(content) > 5 * 1024 * 1024:
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail=f"{file.filename} is too large",
+                )
+
+            result.append(
+                {
+                    "filename": file.filename,
+                    "content_type": file.content_type,
+                    "file_size": len(content),
+                }
+            )
+
+        return {"detail": "Files uploaded successfully", "files": result}
+
+    finally:
+        for file in files:
+            await file.close()
