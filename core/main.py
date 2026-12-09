@@ -1,6 +1,7 @@
 from typing import Annotated
 from fastapi import FastAPI, Query, status, HTTPException
 import random
+from fastapi.responses import JSONResponse
 
 app = FastAPI()
 
@@ -17,7 +18,9 @@ users = [
 
 @app.get("/")
 def root():
-    return {"message": "Hello World"}
+    return JSONResponse(
+        content={"detail": "hello world "}, status_code=status.HTTP_202_ACCEPTED
+    )
 
 
 @app.get("/names")
@@ -65,7 +68,10 @@ def delete_user(name_id: int):
     for user in users:
         if user["id"] == name_id:
             users.remove(user)
-            return {"detail": "user deleted"}
+            return JSONResponse(
+                content={"detail": "object remove"},
+                status_code=status.HTTP_204_NO_CONTENT,
+            )
 
     raise HTTPException(
         status_code=status.HTTP_404_NOT_FOUND, detail="object not found"
