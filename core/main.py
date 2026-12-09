@@ -29,7 +29,18 @@ def get_users():
 
 
 @app.get("/names/search")
-def get_users(q: Annotated[str | None, Query(max_length=50)] = None):
+def get_users(
+    q: Annotated[
+        str | None,
+        Query(
+            alias="search",
+            title="search",
+            description="for search",
+            example="ariya",
+            max_length=50,
+        ),
+    ] = None,
+):
     if q:
         return [user for user in users if user["name"] == q]
     return users
