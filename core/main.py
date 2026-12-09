@@ -1,5 +1,5 @@
 from typing import Annotated
-from fastapi import FastAPI, Query, status, HTTPException, Path
+from fastapi import FastAPI, Query, status, HTTPException, Path, Form
 import random
 from fastapi.responses import JSONResponse
 
@@ -60,14 +60,14 @@ def get_one_user(name_id: int):
 
 
 @app.post("/names", status_code=status.HTTP_201_CREATED)
-def create_user(name: str):
+def create_user(name: str = Form()):
     name_obj = {"id": random.randint(6, 100), "name": name}
     users.append(name_obj)
     return name_obj
 
 
 @app.put("/names/{name_id}", status_code=status.HTTP_200_OK)
-def update_user(name_id: int, name: str):
+def update_user(name_id: int = Path(), name: str = Form()):
     for user in users:
         if user["id"] == name_id:
             user["name"] = name
