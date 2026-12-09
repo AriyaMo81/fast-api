@@ -1,5 +1,5 @@
 from typing import Annotated
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Query, status, HTTPException
 import random
 
 app = FastAPI()
@@ -37,30 +37,36 @@ def get_one_user(name_id: int):
     for user in users:
         if user["id"] == name_id:
             return user
-    return {"detail": "user not found"}
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND, detail="object not found"
+    )
 
 
-@app.post("/names")
+@app.post("/names", status_code=status.HTTP_201_CREATED)
 def create_user(name: str):
     name_obj = {"id": random.randint(6, 100), "name": name}
     users.append(name_obj)
     return name_obj
 
 
-@app.put("/names/{name_id}")
+@app.put("/names/{name_id}", status_code=status.HTTP_200_OK)
 def update_user(name_id: int, name: str):
     for user in users:
         if user["id"] == name_id:
             user["name"] = name
             return name
-    return {"detail": "user not found"}
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND, detail="object not found"
+    )
 
 
-@app.delete("/names/{name_id}")
+@app.delete("/names/{name_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_user(name_id: int):
     for user in users:
         if user["id"] == name_id:
             users.remove(user)
             return {"detail": "user deleted"}
 
-    return {"detail": "user not found"}
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND, detail="object not found"
+    )
