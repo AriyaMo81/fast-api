@@ -1,4 +1,5 @@
-from fastapi import FastAPI
+from typing import Annotated
+from fastapi import FastAPI, Query
 import random
 
 app = FastAPI()
@@ -10,6 +11,7 @@ users = [
     {"id": 3, "name": "Reza"},
     {"id": 4, "name": "Mohammad"},
     {"id": 5, "name": "Neda"},
+    {"id": 6, "name": "Neda"},
 ]
 
 
@@ -20,6 +22,13 @@ def root():
 
 @app.get("/names")
 def get_users():
+    return users
+
+
+@app.get("/names/search")
+def get_users(q: Annotated[str | None, Query(max_length=50)] = None):
+    if q:
+        return [user for user in users if user["name"] == q]
     return users
 
 
