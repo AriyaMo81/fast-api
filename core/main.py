@@ -1,4 +1,5 @@
 from typing import Annotated
+from contextlib import asynccontextmanager
 from fastapi import (
     FastAPI,
     Query,
@@ -13,7 +14,18 @@ from fastapi import (
 import random
 from fastapi.responses import JSONResponse
 
-app = FastAPI()
+MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    print("Application Started")
+    app.state.message = "Hello FastAPI"
+    yield
+    print("Application Shutdown")
+
+
+app = FastAPI(lifespan=lifespan)
 
 
 users = [
@@ -102,14 +114,6 @@ def delete_user(name_id: int):
     raise HTTPException(
         status_code=status.HTTP_404_NOT_FOUND, detail="object not found"
     )
-
-
-from fastapi import FastAPI, File, UploadFile, status
-from fastapi.responses import JSONResponse
-
-app = FastAPI()
-
-MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
 
 
 # 1. Upload single file using File (bytes)
