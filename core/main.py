@@ -104,51 +104,69 @@ def delete_user(name_id: int):
     )
 
 
+from fastapi import FastAPI, File, UploadFile, status
+from fastapi.responses import JSONResponse
+
+app = FastAPI()
+
+MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
+
+
+# 1. Upload single file using File (bytes)
 @app.post("/upload", status_code=status.HTTP_201_CREATED)
-async def upload_file_bytes(file: bytes = File(...)):
+async def upload_file(file: bytes = File(...)):
 
     if not file:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="File is empty"
+        return JSONResponse(
+            content={"detail": "File is empty"}, status_code=status.HTTP_400_BAD_REQUEST
         )
 
-    if len(file) > 5 * 1024 * 1024:
-        raise HTTPException(
+    if len(file) > MAX_FILE_SIZE:
+        return JSONResponse(
+            content={"detail": "File is too large"},
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail="File is too large",
         )
 
-    return {"detail": "File uploaded successfully", "file_size": len(file)}
+    return JSONResponse(
+        content={"detail": "File uploaded successfully", "file_size": len(file)},
+        status_code=status.HTTP_201_CREATED,
+    )
 
 
+# 2. Upload single file using UploadFile
 @app.post("/upload/file", status_code=status.HTTP_201_CREATED)
 async def upload_single_file(file: UploadFile = File(...)):
 
     try:
-        content = await file.read(5 * 1024 * 1024 + 1)
+        content = await file.read(MAX_FILE_SIZE + 1)
 
         if not content:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="File is empty"
+            return JSONResponse(
+                content={"detail": "File is empty"},
+                status_code=status.HTTP_400_BAD_REQUEST,
             )
 
-        if len(content) > 5 * 1024 * 1024:
-            raise HTTPException(
+        if len(content) > MAX_FILE_SIZE:
+            return JSONResponse(
+                content={"detail": "File is too large"},
                 status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                detail="File is too large",
             )
 
-        return {
-            "detail": "File uploaded successfully",
-            "filename": file.filename,
-            "content_type": file.content_type,
-            "file_size": len(content),
-        }
+        return JSONResponse(
+            content={
+                "detail": "File uploaded successfully",
+                "filename": file.filename,
+                "content_type": file.content_type,
+                "file_size": len(content),
+            },
+            status_code=status.HTTP_201_CREATED,
+        )
 
     finally:
         await file.close()
 
 
+# 3. Upload multiple files using UploadFile
 @app.post("/upload-multiple", status_code=status.HTTP_201_CREATED)
 async def upload_multiple_files(files: list[UploadFile] = File(...)):
 
@@ -157,18 +175,18 @@ async def upload_multiple_files(files: list[UploadFile] = File(...)):
     try:
         for file in files:
 
-            content = await file.read(5 * 1024 * 1024 + 1)
+            content = await file.read(MAX_FILE_SIZE + 1)
 
             if not content:
-                raise HTTPException(
+                return JSONResponse(
+                    content={"detail": f"{file.filename} is empty"},
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"{file.filename} is empty",
                 )
 
-            if len(content) > 5 * 1024 * 1024:
-                raise HTTPException(
+            if len(content) > MAX_FILE_SIZE:
+                return JSONResponse(
+                    content={"detail": f"{file.filename} is too large"},
                     status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                    detail=f"{file.filename} is too large",
                 )
 
             result.append(
@@ -179,7 +197,10 @@ async def upload_multiple_files(files: list[UploadFile] = File(...)):
                 }
             )
 
-        return {"detail": "Files uploaded successfully", "files": result}
+        return JSONResponse(
+            content={"detail": "Files uploaded successfully", "files": result},
+            status_code=status.HTTP_201_CREATED,
+        )
 
     finally:
         for file in files:
