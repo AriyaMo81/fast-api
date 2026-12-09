@@ -1,5 +1,15 @@
 from typing import Annotated
-from fastapi import FastAPI, Query, status, HTTPException, Path, Form, Body
+from fastapi import (
+    FastAPI,
+    Query,
+    status,
+    HTTPException,
+    Path,
+    Form,
+    Body,
+    File,
+    UploadFile,
+)
 import random
 from fastapi.responses import JSONResponse
 
@@ -92,3 +102,20 @@ def delete_user(name_id: int):
     raise HTTPException(
         status_code=status.HTTP_404_NOT_FOUND, detail="object not found"
     )
+
+
+@app.post("/upload")
+async def upload_file(file: bytes = File()):
+    # print(file)
+    return {"file_size": len(file)}
+
+
+@app.post("/upload/file")
+async def upload_file(file: UploadFile):
+    content = await file.read()
+    print(file.__dict__)
+    return {
+        "filename": file.filename,
+        "content_type": file.content_type,
+        "file_size": len(content),
+    }
