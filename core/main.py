@@ -1,32 +1,47 @@
-from typing import Annotated
 from contextlib import asynccontextmanager
+from typing import Annotated
+
 from fastapi import (
     FastAPI,
     Query,
-    status,
-    HTTPException,
     Path,
     Form,
-    Body,
     File,
     UploadFile,
+    HTTPException,
+    status,
 )
-import random
-from fastapi.responses import JSONResponse
+from fastapi.responses import Response
+
+from .schemas import PersonCreateSchema, PersonResponseSchema, PersonUpdateSchema
+
+from typing import List
 
 MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
+
+
+# -------------------------
+# Lifespan
+# -------------------------
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     print("Application Started")
+
     app.state.message = "Hello FastAPI"
+
     yield
+
     print("Application Shutdown")
 
 
 app = FastAPI(lifespan=lifespan)
 
+
+# -------------------------
+# Database (Temporary)
+# -------------------------
 
 users = [
     {"id": 1, "name": "Ali"},
@@ -38,141 +53,232 @@ users = [
 ]
 
 
-@app.get("/")
+# -------------------------
+# Root
+# -------------------------
+
+
+@app.get("/", status_code=status.HTTP_202_ACCEPTED)
 def root():
-    return JSONResponse(
-        content={"detail": "hello world "}, status_code=status.HTTP_202_ACCEPTED
-    )
+    return {"detail": "hello world"}
 
 
-@app.get("/names")
+# -------------------------
+# Get All Users
+# -------------------------
+
+
+@app.get("/names", response_model=PersonResponseSchema)
 def get_users():
     return users
 
 
-@app.get("/names/search")
+# -------------------------
+# Search Users
+# -------------------------
+
+
+@app.get("/names/search", response_model=List[PersonResponseSchema])
 def get_users_by_search(
     q: Annotated[
         str | None,
         Query(
             alias="search",
-            title="search",
-            description="for search",
-            example="ariya",
+            title="Search",
+            description="Search users by name",
             max_length=50,
         ),
     ] = None,
 ):
     if q:
-        return [user for user in users if user["name"] == q]
+        return [user for user in users if user["name"].lower() == q.lower()]
+
     return users
 
 
-@app.get("/names/{name_id}")
+# -------------------------
+# Get One User
+# -------------------------
+
+
+@app.get("/names/{name_id}", response_model=PersonResponseSchema)
 def get_one_user(
-    name_id: int = Path(title="get user by id", description="find user by id")
+    name_id: Annotated[
+        int,
+        Path(
+            title="Get user by ID",
+            description="Find user by ID",
+        ),
+    ],
 ):
     for user in users:
         if user["id"] == name_id:
             return user
 
     raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND, detail="object not found"
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="Object not found",
     )
 
 
-@app.post("/names", status_code=status.HTTP_201_CREATED)
-def create_user(name: str = Body(embed=True)):
-    name_obj = {"id": random.randint(6, 100), "name": name}
-
-    users.append(name_obj)
-
-    return name_obj
+# -------------------------
+# Create User
+# -------------------------
 
 
-@app.put("/names/{name_id}", status_code=status.HTTP_200_OK)
-def update_user(name_id: int = Path(), name: str = Form()):
+@app.post(
+    "/names", status_code=status.HTTP_201_CREATED, response_model=PersonResponseSchema
+)
+def create_user(name: PersonCreateSchema):
+
+    # Generate a unique ID
+    new_id = (
+        max(
+            (user["id"] for user in users),
+            default=0,
+        )
+        + 1
+    )
+
+    new_user = {
+        "id": new_id,
+        "name": name.name,
+    }
+
+    users.append(new_user)
+
+    return new_user
+
+
+# -------------------------
+# Update User
+# -------------------------
+
+
+@app.put(
+    "/names/{name_id}",
+    status_code=status.HTTP_200_OK,
+    response_model=PersonResponseSchema,
+)
+def update_user(person: PersonUpdateSchema, name_id: Annotated[int, Path()]):
+
     for user in users:
         if user["id"] == name_id:
-            user["name"] = name
-            return name
+            user["name"] = person
+            return user
+
     raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND, detail="object not found"
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="Object not found",
     )
 
 
-@app.delete("/names/{name_id}", status_code=status.HTTP_204_NO_CONTENT)
+# -------------------------
+# Delete User
+# -------------------------
+
+
+@app.delete(
+    "/names/{name_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
 def delete_user(name_id: int):
-    for user in users:
+
+    for index, user in enumerate(users):
         if user["id"] == name_id:
-            users.remove(user)
-            return JSONResponse(
-                content={"detail": "object remove"},
-                status_code=status.HTTP_204_NO_CONTENT,
-            )
+
+            users.pop(index)
+
+            return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND, detail="object not found"
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="Object not found",
     )
 
 
-# 1. Upload single file using File (bytes)
-@app.post("/upload", status_code=status.HTTP_201_CREATED)
-async def upload_file(file: bytes = File(...)):
+# -------------------------
+# Upload Single File (bytes)
+# -------------------------
+
+
+@app.post(
+    "/upload",
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_file(
+    file: Annotated[bytes, File()],
+):
 
     if not file:
-        return JSONResponse(
-            content={"detail": "File is empty"}, status_code=status.HTTP_400_BAD_REQUEST
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File is empty",
         )
 
     if len(file) > MAX_FILE_SIZE:
-        return JSONResponse(
-            content={"detail": "File is too large"},
+        raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="File is too large",
         )
 
-    return JSONResponse(
-        content={"detail": "File uploaded successfully", "file_size": len(file)},
-        status_code=status.HTTP_201_CREATED,
-    )
+    return {
+        "detail": "File uploaded successfully",
+        "file_size": len(file),
+    }
 
 
-# 2. Upload single file using UploadFile
-@app.post("/upload/file", status_code=status.HTTP_201_CREATED)
-async def upload_single_file(file: UploadFile = File(...)):
+# -------------------------
+# Upload Single File (UploadFile)
+# -------------------------
+
+
+@app.post(
+    "/upload/file",
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_single_file(
+    file: Annotated[UploadFile, File()],
+):
 
     try:
         content = await file.read(MAX_FILE_SIZE + 1)
 
         if not content:
-            return JSONResponse(
-                content={"detail": "File is empty"},
+            raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
+                detail="File is empty",
             )
 
         if len(content) > MAX_FILE_SIZE:
-            return JSONResponse(
-                content={"detail": "File is too large"},
+            raise HTTPException(
                 status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="File is too large",
             )
 
-        return JSONResponse(
-            content={
-                "detail": "File uploaded successfully",
-                "filename": file.filename,
-                "content_type": file.content_type,
-                "file_size": len(content),
-            },
-            status_code=status.HTTP_201_CREATED,
-        )
+        return {
+            "detail": "File uploaded successfully",
+            "filename": file.filename,
+            "content_type": file.content_type,
+            "file_size": len(content),
+        }
 
     finally:
         await file.close()
 
 
-# 3. Upload multiple files using UploadFile
-@app.post("/upload-multiple", status_code=status.HTTP_201_CREATED)
-async def upload_multiple_files(files: list[UploadFile] = File(...)):
+# -------------------------
+# Upload Multiple Files
+# -------------------------
+
+
+@app.post(
+    "/upload-multiple",
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_multiple_files(
+    files: Annotated[list[UploadFile], File()],
+):
 
     result = []
 
@@ -182,15 +288,15 @@ async def upload_multiple_files(files: list[UploadFile] = File(...)):
             content = await file.read(MAX_FILE_SIZE + 1)
 
             if not content:
-                return JSONResponse(
-                    content={"detail": f"{file.filename} is empty"},
+                raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"{file.filename} is empty",
                 )
 
             if len(content) > MAX_FILE_SIZE:
-                return JSONResponse(
-                    content={"detail": f"{file.filename} is too large"},
+                raise HTTPException(
                     status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail=f"{file.filename} is too large",
                 )
 
             result.append(
@@ -201,10 +307,10 @@ async def upload_multiple_files(files: list[UploadFile] = File(...)):
                 }
             )
 
-        return JSONResponse(
-            content={"detail": "Files uploaded successfully", "files": result},
-            status_code=status.HTTP_201_CREATED,
-        )
+        return {
+            "detail": "Files uploaded successfully",
+            "files": result,
+        }
 
     finally:
         for file in files:
