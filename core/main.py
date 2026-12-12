@@ -68,7 +68,7 @@ def root():
 # -------------------------
 
 
-@app.get("/names", response_model=PersonResponseSchema)
+@app.get("/names", response_model=List[PersonResponseSchema])
 def get_users():
     return users
 

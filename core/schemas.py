@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+from pydantic import BaseModel, Field, ConfigDict, field_validator, field_serializer
 
 
 class BasePersonSchema(BaseModel):
@@ -15,6 +15,14 @@ class BasePersonSchema(BaseModel):
 
         if not value:
             raise ValueError("Name cannot be empty")
+
+        return value
+
+    @field_serializer("*")
+    def serialize_fields(self, value):
+
+        if isinstance(value, str):
+            return value[:1].upper() + value[1:]
 
         return value
 
