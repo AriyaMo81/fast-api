@@ -17,6 +17,9 @@ from .schemas import PersonCreateSchema, PersonResponseSchema, PersonUpdateSchem
 
 from typing import List
 
+from .database_test import Base, engine
+from . import models
+
 MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
 
 
@@ -27,6 +30,9 @@ MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+
+    Base.metadata.create_all(bind=engine)
+
     print("Application Started")
 
     app.state.message = "Hello FastAPI"
