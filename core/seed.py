@@ -1,11 +1,11 @@
 from sqlalchemy import insert
 
 from .database_test import SessionLocal, Base, engine
-from .models import User
+from .models import User, Address
 
-# -----------------------------
+# =====================================
 # Sample data for Bulk Insert
-# -----------------------------
+# =====================================
 
 users = [
     {
@@ -39,9 +39,9 @@ users = [
 ]
 
 
-# -----------------------------
-# Create database tables
-# -----------------------------
+# =====================================
+# Create Tables
+# =====================================
 
 
 def create_tables():
@@ -49,16 +49,15 @@ def create_tables():
     print("Tables created successfully!")
 
 
-# -----------------------------
-# Normal Insert
-# -----------------------------
+# =====================================
+# Normal Insert - Create User
+# =====================================
 
 
 def create_user():
     db = SessionLocal()
 
     try:
-        # Check duplicate email
         existing_user = db.query(User).filter(User.email == "ali@gmail.com").first()
 
         if existing_user:
@@ -87,16 +86,15 @@ def create_user():
         db.close()
 
 
-# -----------------------------
-# Bulk Insert
-# -----------------------------
+# =====================================
+# Bulk Insert Users
+# =====================================
 
 
 def bulk_insert_users():
     db = SessionLocal()
 
     try:
-        # Find existing emails
         emails = [user["email"] for user in users]
 
         existing_emails = {
@@ -104,14 +102,12 @@ def bulk_insert_users():
             for (email,) in db.query(User.email).filter(User.email.in_(emails)).all()
         }
 
-        # Remove duplicate users
         new_users = [user for user in users if user["email"] not in existing_emails]
 
         if not new_users:
             print("All users already exist!")
             return
 
-        # Bulk Insert
         db.execute(insert(User), new_users)
         db.commit()
 
@@ -125,34 +121,119 @@ def bulk_insert_users():
         db.close()
 
 
-# -----------------------------
+# =====================================
+# Seed Addresses - One to Many
+# =====================================
+
+
+def seed_addresses(user_email="ali@gmail.com"):
+    db = SessionLocal()
+
+    try:
+        # Find user
+        user = db.query(User).filter(User.email == user_email).first()
+
+        if not user:
+            print("User not found!")
+            return
+
+        # Address data
+        addresses = [
+            {
+                "city": "Karaj",
+                "state": "Alborz",
+                "zip_code": "2002",
+            },
+            {
+                "city": "Hashtgerd",
+                "state": "Alborz",
+                "zip_code": "3003",
+            },
+            {
+                "city": "Abyek",
+                "state": "Qazvin",
+                "zip_code": "4004",
+            },
+        ]
+
+        inserted_count = 0
+
+        for address_data in addresses:
+
+            # Check duplicate address
+            existing_address = (
+                db.query(Address)
+                .filter(
+                    Address.user_id == user.id,
+                    Address.city == address_data["city"],
+                    Address.state == address_data["state"],
+                    Address.zip_code == address_data["zip_code"],
+                )
+                .first()
+            )
+
+            if existing_address:
+                continue
+
+            # Create address
+            address = Address(**address_data)
+
+            # Connect address to user
+            user.addresses.append(address)
+
+            inserted_count += 1
+
+        db.commit()
+
+        print(f"{inserted_count} addresses inserted successfully!")
+
+    except Exception as e:
+        db.rollback()
+        print(f"Address seed error: {e}")
+
+    finally:
+        db.close()
+
+
+# =====================================
 # Read Users with Filter and All
-# -----------------------------
+# =====================================
 
 
 def read_users():
     db = SessionLocal()
 
     try:
-        users = db.query(User).filter(User.is_active.is_(True)).all()
+        users_result = db.query(User).filter(User.is_active.is_(True)).all()
 
-        if not users:
+        if not users_result:
             print("No users found!")
             return
 
         print("\n========== USERS ==========\n")
 
-        for user in users:
+        for user in users_result:
+
             print(f"ID: {user.id}")
             print(f"First Name: {user.first_name}")
             print(f"Last Name: {user.last_name}")
             print(f"Email: {user.email}")
             print(f"Active: {user.is_active}")
+
+            print("Addresses:")
+
+            for address in user.addresses:
+                print(
+                    f"  City: {address.city} | "
+                    f"State: {address.state} | "
+                    f"Zip: {address.zip_code}"
+                )
+
             print("---------------------------")
 
-        print(f"Total users: {len(users)}")
+        print(f"Total users: {len(users_result)}")
 
-        return users
+        return users_result
 
     except Exception as e:
         print(f"Error reading users: {e}")
@@ -161,11 +242,10 @@ def read_users():
     finally:
         db.close()
 
-        # -----------------------------
 
-
+# =====================================
 # Update User
-# -----------------------------
+# =====================================
 
 
 def update_user(email, new_status):
@@ -193,27 +273,34 @@ def update_user(email, new_status):
         db.close()
 
 
-# -----------------------------
+# =====================================
 # Delete User
-# -----------------------------
+# =====================================
 
 
-def delete_user():
+def delete_user(email):
     db = SessionLocal()
 
     try:
-        deleted_rows = (
-            db.query(User)
-            .filter(User.email == "ali  @gmail.com")
-            .delete(synchronize_session="fetch")
+        user = db.query(User).filter(User.email == email).first()
+
+        if not user:
+            print("User not found!")
+            return
+
+        # Delete user's addresses first
+        deleted_addresses = (
+            db.query(Address)
+            .filter(Address.user_id == user.id)
+            .delete(synchronize_session=False)
         )
+
+        # Delete user
+        db.delete(user)
 
         db.commit()
 
-        if deleted_rows:
-            print(f"{deleted_rows} user deleted successfully!")
-        else:
-            print("User not found!")
+        print(f"User deleted successfully! " f"Removed addresses: {deleted_addresses}")
 
     except Exception as e:
         db.rollback()
@@ -223,21 +310,34 @@ def delete_user():
         db.close()
 
 
-# -----------------------------
+# =====================================
 # Main
-# -----------------------------
+# =====================================
 
-if __name__ == "__main__":
+
+def main():
 
     create_tables()
 
+    # Create one user
     create_user()
 
+    # Bulk insert users
     bulk_insert_users()
 
-    # Update user
+    # Seed addresses for Ali
+    seed_addresses("ali@gmail.com")
+
+    # Update user status
     update_user("ali1@gmail.com", False)
 
-    delete_user()
-
+    # Read active users and their addresses
     read_users()
+
+    # Delete a user (optional)
+    # Uncomment to execute:
+    # delete_user("mohammad@gmail.com")
+
+
+if __name__ == "__main__":
+    main()

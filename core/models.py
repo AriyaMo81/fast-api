@@ -1,24 +1,41 @@
-from sqlalchemy import Column, Integer, String, Boolean
+from sqlalchemy import Column, Integer, String, Boolean, ForeignKey
+from sqlalchemy.orm import relationship
+
 from .database_test import Base
 
 
 class User(Base):
     __tablename__ = "users"
 
-    id = Column(Integer, primary_key=True)
+    id = Column(Integer, primary_key=True, index=True)
 
-    first_name = Column(String(30), nullable=False)
-
-    last_name = Column(String(30), nullable=False)
-
-    title = Column(String(50), nullable=True)
-
-    email = Column(String(50), unique=True, index=True, nullable=False)
-
-    hashed_password = Column(String(255), nullable=False)
-
+    first_name = Column(String)
+    last_name = Column(String)
+    email = Column(String, unique=True, index=True)
+    hashed_password = Column(String)
     is_active = Column(Boolean, default=True)
 
-    def __repr__(self) -> str:
-        fullname = f"{self.first_name} {self.last_name}"
-        return f"User(id={self.id!r}, email={self.email!r}, fullname={fullname!r})"
+    # One-to-Many Relationship
+    addresses = relationship("Address", back_populates="user")
+
+    def __repr__(self):
+        return f"<User(id={self.id}, name={self.first_name})>"
+
+
+class Address(Base):
+    __tablename__ = "addresses"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    city = Column(String)
+    state = Column(String)
+    zip_code = Column(String)
+
+    # Foreign Key
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+
+    # Relationship with User
+    user = relationship("User", back_populates="addresses")
+
+    def __repr__(self):
+        return f"<Address(id={self.id}, city={self.city})>"
