@@ -1,7 +1,7 @@
 from sqlalchemy import insert
 
 from .database_test import SessionLocal, Base, engine
-from .models import User, Address
+from .models import User, Address, UserProfile
 
 # =====================================
 # Sample data for Bulk Insert
@@ -310,6 +310,53 @@ def delete_user(email):
         db.close()
 
 
+def seed_user_profile():
+
+    db = SessionLocal()
+
+    try:
+
+        # Find user
+        user = db.query(User).filter(User.email == "ali@gmail.com").first()
+
+        if not user:
+            print("User not found!")
+            return
+
+        # Check existing profile
+        if user.profile:
+            print("User already has a profile!")
+            return
+
+        # Create profile
+        profile = UserProfile(
+            bio="Python Backend Developer", phone="09120000000", avatar="ali.png"
+        )
+
+        # Connect profile to user
+        user.profile = profile
+
+        # Save changes
+        db.commit()
+
+        db.refresh(profile)
+
+        print("Profile created successfully!")
+
+        print("Profile ID:", profile.id)
+        print("User ID:", profile.user_id)
+        print("Bio:", profile.bio)
+
+    except Exception as e:
+
+        db.rollback()
+        print("Error:", e)
+
+    finally:
+
+        db.close()
+
+
 # =====================================
 # Main
 # =====================================
@@ -337,6 +384,7 @@ def main():
     # Delete a user (optional)
     # Uncomment to execute:
     # delete_user("mohammad@gmail.com")
+    seed_user_profile()
 
 
 if __name__ == "__main__":
