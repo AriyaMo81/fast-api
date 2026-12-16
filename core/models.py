@@ -1,8 +1,11 @@
 from sqlalchemy import Column, Integer, String, Boolean, ForeignKey
-
 from sqlalchemy.orm import relationship
 
 from .database_test import Base
+
+# =====================================
+# User Model
+# =====================================
 
 
 class User(Base):
@@ -16,12 +19,12 @@ class User(Base):
     hashed_password = Column(String)
     is_active = Column(Boolean, default=True)
 
-    # One-to-Many
+    # One-to-Many: User -> Addresses
     addresses = relationship(
         "Address", back_populates="user", cascade="all, delete-orphan"
     )
 
-    # One-to-One
+    # One-to-One: User -> UserProfile
     profile = relationship(
         "UserProfile",
         back_populates="user",
@@ -29,8 +32,19 @@ class User(Base):
         cascade="all, delete-orphan",
     )
 
+    # One-to-Many: User -> Posts
+    posts = relationship("Post", back_populates="user", cascade="all, delete-orphan")
+
+    # One-to-Many: User -> Comments
+    comments = relationship("Comment", back_populates="user")
+
     def __repr__(self):
         return f"<User(id={self.id}, name={self.first_name})>"
+
+
+# =====================================
+# Address Model
+# =====================================
 
 
 class Address(Base):
@@ -51,7 +65,7 @@ class Address(Base):
 
 
 # =====================================
-# One-to-One Relationship
+# UserProfile Model
 # =====================================
 
 
@@ -64,11 +78,84 @@ class UserProfile(Base):
     phone = Column(String)
     avatar = Column(String)
 
-    # Foreign Key (Unique)
     user_id = Column(Integer, ForeignKey("users.id"), unique=True, nullable=False)
 
-    # Relationship with User
     user = relationship("User", back_populates="profile")
 
     def __repr__(self):
         return f"<UserProfile(id={self.id}, user_id={self.user_id})>"
+
+
+# =====================================
+# Post Model
+# =====================================
+
+
+class Post(Base):
+    __tablename__ = "posts"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    title = Column(String(200), nullable=False)
+
+    content = Column(String, nullable=False)
+
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+
+    # Many-to-One: Post -> User
+    user = relationship("User", back_populates="posts")
+
+    # One-to-Many: Post -> Comments
+    comments = relationship(
+        "Comment", back_populates="post", cascade="all, delete-orphan"
+    )
+
+    def __repr__(self):
+        return f"<Post(id={self.id}, title={self.title})>"
+
+
+# =====================================
+# Comment Model
+# Self-Referencing Relationship
+# =====================================
+
+
+class Comment(Base):
+    __tablename__ = "comments"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    content = Column(String(5000), nullable=False)
+
+    # Foreign Key -> User
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+
+    # Foreign Key -> Post
+    post_id = Column(Integer, ForeignKey("posts.id"), nullable=False, index=True)
+
+    # Self-Referencing Foreign Key
+    parent_id = Column(Integer, ForeignKey("comments.id"), nullable=True, index=True)
+
+    # Many-to-One: Comment -> User
+    user = relationship("User", back_populates="comments")
+
+    # Many-to-One: Comment -> Post
+    post = relationship("Post", back_populates="comments")
+
+    # Many-to-One: Comment -> Parent Comment
+    parent = relationship("Comment", remote_side=[id], back_populates="replies")
+
+    # One-to-Many: Comment -> Replies
+    replies = relationship(
+        "Comment",
+        back_populates="parent",
+        cascade="all, delete-orphan",
+        order_by="Comment.id",
+    )
+
+    def __repr__(self):
+        return (
+            f"<Comment(id={self.id}, "
+            f"post_id={self.post_id}, "
+            f"parent_id={self.parent_id})>"
+        )

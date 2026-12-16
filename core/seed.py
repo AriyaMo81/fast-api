@@ -1,7 +1,9 @@
 from sqlalchemy import insert
 
 from .database_test import SessionLocal, Base, engine
-from .models import User, Address, UserProfile
+
+from .models import User, Address, UserProfile, Post, Comment
+from .schemas import CommentCreateSchema, CommentResponseSchema
 
 # =====================================
 # Sample data for Bulk Insert
@@ -45,7 +47,9 @@ users = [
 
 
 def create_tables():
+
     Base.metadata.create_all(bind=engine)
+
     print("Tables created successfully!")
 
 
@@ -55,9 +59,11 @@ def create_tables():
 
 
 def create_user():
+
     db = SessionLocal()
 
     try:
+
         existing_user = db.query(User).filter(User.email == "ali@gmail.com").first()
 
         if existing_user:
@@ -79,10 +85,13 @@ def create_user():
         print(f"User created successfully: {user.id}")
 
     except Exception as e:
+
         db.rollback()
+
         print(f"Error creating user: {e}")
 
     finally:
+
         db.close()
 
 
@@ -92,9 +101,11 @@ def create_user():
 
 
 def bulk_insert_users():
+
     db = SessionLocal()
 
     try:
+
         emails = [user["email"] for user in users]
 
         existing_emails = {
@@ -109,15 +120,19 @@ def bulk_insert_users():
             return
 
         db.execute(insert(User), new_users)
+
         db.commit()
 
         print(f"{len(new_users)} users inserted successfully!")
 
     except Exception as e:
+
         db.rollback()
+
         print(f"Bulk insert error: {e}")
 
     finally:
+
         db.close()
 
 
@@ -127,17 +142,17 @@ def bulk_insert_users():
 
 
 def seed_addresses(user_email="ali@gmail.com"):
+
     db = SessionLocal()
 
     try:
-        # Find user
+
         user = db.query(User).filter(User.email == user_email).first()
 
         if not user:
             print("User not found!")
             return
 
-        # Address data
         addresses = [
             {
                 "city": "Karaj",
@@ -160,7 +175,6 @@ def seed_addresses(user_email="ali@gmail.com"):
 
         for address_data in addresses:
 
-            # Check duplicate address
             existing_address = (
                 db.query(Address)
                 .filter(
@@ -175,10 +189,8 @@ def seed_addresses(user_email="ali@gmail.com"):
             if existing_address:
                 continue
 
-            # Create address
             address = Address(**address_data)
 
-            # Connect address to user
             user.addresses.append(address)
 
             inserted_count += 1
@@ -188,22 +200,27 @@ def seed_addresses(user_email="ali@gmail.com"):
         print(f"{inserted_count} addresses inserted successfully!")
 
     except Exception as e:
+
         db.rollback()
+
         print(f"Address seed error: {e}")
 
     finally:
+
         db.close()
 
 
 # =====================================
-# Read Users with Filter and All
+# Read Users
 # =====================================
 
 
 def read_users():
+
     db = SessionLocal()
 
     try:
+
         users_result = db.query(User).filter(User.is_active.is_(True)).all()
 
         if not users_result:
@@ -223,6 +240,7 @@ def read_users():
             print("Addresses:")
 
             for address in user.addresses:
+
                 print(
                     f"  City: {address.city} | "
                     f"State: {address.state} | "
@@ -236,10 +254,13 @@ def read_users():
         return users_result
 
     except Exception as e:
+
         print(f"Error reading users: {e}")
+
         return []
 
     finally:
+
         db.close()
 
 
@@ -249,9 +270,11 @@ def read_users():
 
 
 def update_user(email, new_status):
+
     db = SessionLocal()
 
     try:
+
         updated_rows = (
             db.query(User)
             .filter(User.email == email)
@@ -266,10 +289,13 @@ def update_user(email, new_status):
             print("User not found!")
 
     except Exception as e:
+
         db.rollback()
+
         print(f"Error updating user: {e}")
 
     finally:
+
         db.close()
 
 
@@ -279,23 +305,23 @@ def update_user(email, new_status):
 
 
 def delete_user(email):
+
     db = SessionLocal()
 
     try:
+
         user = db.query(User).filter(User.email == email).first()
 
         if not user:
             print("User not found!")
             return
 
-        # Delete user's addresses first
         deleted_addresses = (
             db.query(Address)
             .filter(Address.user_id == user.id)
             .delete(synchronize_session=False)
         )
 
-        # Delete user
         db.delete(user)
 
         db.commit()
@@ -303,11 +329,19 @@ def delete_user(email):
         print(f"User deleted successfully! " f"Removed addresses: {deleted_addresses}")
 
     except Exception as e:
+
         db.rollback()
+
         print(f"Error deleting user: {e}")
 
     finally:
+
         db.close()
+
+
+# =====================================
+# Seed User Profile
+# =====================================
 
 
 def seed_user_profile():
@@ -316,27 +350,22 @@ def seed_user_profile():
 
     try:
 
-        # Find user
         user = db.query(User).filter(User.email == "ali@gmail.com").first()
 
         if not user:
             print("User not found!")
             return
 
-        # Check existing profile
         if user.profile:
             print("User already has a profile!")
             return
 
-        # Create profile
         profile = UserProfile(
             bio="Python Backend Developer", phone="09120000000", avatar="ali.png"
         )
 
-        # Connect profile to user
         user.profile = profile
 
-        # Save changes
         db.commit()
 
         db.refresh(profile)
@@ -350,7 +379,394 @@ def seed_user_profile():
     except Exception as e:
 
         db.rollback()
+
         print("Error:", e)
+
+    finally:
+
+        db.close()
+
+
+# =====================================
+# Test Comment Relationships
+# =====================================
+
+
+def test_comment_relationships():
+
+    # Create tables if they don't exist
+    create_tables()
+
+    db = SessionLocal()
+
+    try:
+
+        # =================================
+        # 1. Create Test Users
+        # =================================
+
+        ali = db.query(User).filter(User.email == "test_ali@example.com").first()
+
+        if not ali:
+
+            ali = User(
+                first_name="Ali",
+                last_name="Test",
+                email="test_ali@example.com",
+                hashed_password="test",
+            )
+
+            db.add(ali)
+
+        sara = db.query(User).filter(User.email == "test_sara@example.com").first()
+
+        if not sara:
+
+            sara = User(
+                first_name="Sara",
+                last_name="Test",
+                email="test_sara@example.com",
+                hashed_password="test",
+            )
+
+            db.add(sara)
+
+        db.flush()
+
+        # =================================
+        # 2. Create Root Comment
+        # =================================
+
+        comment1 = Comment(content="This is a root comment", user=ali)
+
+        db.add(comment1)
+
+        db.flush()
+
+        # =================================
+        # 3. Validate Create Schema
+        # =================================
+
+        reply_data = CommentCreateSchema(
+            content="This is first reply", user_id=sara.id, parent_id=comment1.id
+        )
+
+        # =================================
+        # 4. Create First Reply
+        # =================================
+
+        comment2 = Comment(content=reply_data.content, user=sara, parent=comment1)
+
+        db.add(comment2)
+
+        db.flush()
+
+        # =================================
+        # 5. Create Nested Reply
+        # =================================
+
+        comment3 = Comment(content="This is second reply", user=ali, parent=comment2)
+
+        db.add(comment3)
+
+        db.flush()
+
+        # =================================
+        # 6. Test Parent Relationship
+        # =================================
+
+        assert comment1.parent is None
+
+        assert comment2.parent.id == comment1.id
+
+        assert comment3.parent.id == comment2.id
+
+        print("Parent relationship: OK")
+
+        # =================================
+        # 7. Test Replies Relationship
+        # =================================
+
+        assert len(comment1.replies) == 1
+
+        assert len(comment2.replies) == 1
+
+        assert len(comment3.replies) == 0
+
+        print("Replies relationship: OK")
+
+        # =================================
+        # 8. Test User Relationship
+        # =================================
+
+        assert comment1.user.first_name == "Ali"
+
+        assert comment2.user.first_name == "Sara"
+
+        print("User relationship: OK")
+
+        # =================================
+        # 9. Test Database Persistence
+        # =================================
+
+        root_id = comment1.id
+
+        db.expire_all()
+
+        saved_comment = db.query(Comment).filter(Comment.id == root_id).first()
+
+        assert saved_comment is not None
+
+        assert saved_comment.replies[0].replies[0].content == "This is second reply"
+
+        print("Database relationship: OK")
+
+        # =================================
+        # 10. Test Response Schema
+        # =================================
+
+        response = CommentResponseSchema.model_validate(saved_comment)
+
+        assert response.id == root_id
+
+        assert len(response.replies) == 1
+
+        assert len(response.replies[0].replies) == 1
+
+        print("Response Schema: OK")
+
+        # =================================
+        # Final Result
+        # =================================
+
+        print("\nAll tests passed successfully!")
+
+    except Exception as e:
+
+        db.rollback()
+
+        print("Test failed:", e)
+
+        raise
+
+    finally:
+
+        # Remove test records
+        db.rollback()
+
+        db.close()
+
+
+# =====================================
+# Test Post & Comment Relationships
+# =====================================
+
+
+def test_post_comment_relationships():
+
+    # Create tables if they don't exist
+    create_tables()
+
+    db = SessionLocal()
+
+    try:
+
+        # =================================
+        # 1. Create Test Users
+        # =================================
+
+        ali = db.query(User).filter(User.email == "test_ali@example.com").first()
+
+        if not ali:
+
+            ali = User(
+                first_name="Ali",
+                last_name="Test",
+                email="test_ali@example.com",
+                hashed_password="test",
+            )
+
+            db.add(ali)
+            db.flush()
+
+        sara = db.query(User).filter(User.email == "test_sara@example.com").first()
+
+        if not sara:
+
+            sara = User(
+                first_name="Sara",
+                last_name="Test",
+                email="test_sara@example.com",
+                hashed_password="test",
+            )
+
+            db.add(sara)
+            db.flush()
+
+        # =================================
+        # 2. Create Post
+        # =================================
+
+        post = Post(
+            title="Self Referencing Tutorial", content="This is a test post", user=ali
+        )
+
+        db.add(post)
+        db.flush()
+
+        print("Post created successfully")
+
+        # =================================
+        # 3. Create Root Comment
+        # =================================
+
+        comment1 = Comment(content="This is the root comment", user=ali, post=post)
+
+        db.add(comment1)
+        db.flush()
+
+        # =================================
+        # 4. Validate Comment Schema
+        # =================================
+
+        reply_data = CommentCreateSchema(
+            content="This is the first reply",
+            user_id=sara.id,
+            post_id=post.id,
+            parent_id=comment1.id,
+        )
+
+        # =================================
+        # 5. Create First Reply
+        # =================================
+
+        comment2 = Comment(
+            content=reply_data.content, user=sara, post=post, parent=comment1
+        )
+
+        db.add(comment2)
+        db.flush()
+
+        # =================================
+        # 6. Create Nested Reply
+        # =================================
+
+        comment3 = Comment(
+            content="This is the second reply", user=ali, post=post, parent=comment2
+        )
+
+        db.add(comment3)
+        db.flush()
+
+        # =================================
+        # 7. Test User -> Post
+        # =================================
+
+        assert post.user.id == ali.id
+
+        print("User -> Post: OK")
+
+        # =================================
+        # 8. Test Post -> Comments
+        # =================================
+
+        assert len(post.comments) == 3
+
+        print("Post -> Comments: OK")
+
+        # =================================
+        # 9. Test Comment -> Post
+        # =================================
+
+        assert comment1.post.id == post.id
+        assert comment2.post.id == post.id
+        assert comment3.post.id == post.id
+
+        print("Comment -> Post: OK")
+
+        # =================================
+        # 10. Test Parent Relationship
+        # =================================
+
+        assert comment1.parent is None
+
+        assert comment2.parent.id == comment1.id
+
+        assert comment3.parent.id == comment2.id
+
+        print("Parent relationship: OK")
+
+        # =================================
+        # 11. Test Replies Relationship
+        # =================================
+
+        assert len(comment1.replies) == 1
+
+        assert len(comment2.replies) == 1
+
+        assert len(comment3.replies) == 0
+
+        print("Replies relationship: OK")
+
+        # =================================
+        # 12. Test User -> Comments
+        # =================================
+
+        assert comment1.user.id == ali.id
+
+        assert comment2.user.id == sara.id
+
+        print("User -> Comments: OK")
+
+        # =================================
+        # 13. Test Response Schema
+        # =================================
+
+        response = CommentResponseSchema.model_validate(comment1)
+
+        assert response.id == comment1.id
+
+        assert len(response.replies) == 1
+
+        assert len(response.replies[0].replies) == 1
+
+        print("Comment Schema: OK")
+
+        # =================================
+        # 14. Save All Data
+        # =================================
+
+        db.commit()
+
+        print("All data committed successfully!")
+
+        # =================================
+        # 15. Test Database Persistence
+        # =================================
+
+        db.expire_all()
+
+        saved_post = db.query(Post).filter(Post.id == post.id).first()
+
+        assert saved_post is not None
+
+        assert len(saved_post.comments) == 3
+
+        print("Database persistence: OK")
+
+        # =================================
+        # Final Result
+        # =================================
+
+        print("\nAll tests passed successfully!")
+
+    except Exception as e:
+
+        db.rollback()
+
+        print("Test failed:", e)
+
+        raise
 
     finally:
 
@@ -366,26 +782,21 @@ def main():
 
     create_tables()
 
-    # Create one user
     create_user()
 
-    # Bulk insert users
     bulk_insert_users()
 
-    # Seed addresses for Ali
     seed_addresses("ali@gmail.com")
 
-    # Update user status
     update_user("ali1@gmail.com", False)
 
-    # Read active users and their addresses
     read_users()
 
-    # Delete a user (optional)
-    # Uncomment to execute:
     # delete_user("mohammad@gmail.com")
+
     seed_user_profile()
 
 
 if __name__ == "__main__":
+
     main()
